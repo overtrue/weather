@@ -5,25 +5,51 @@ on:
         branches: [master]
     pull_request:
 
+permissions:
+    contents: read
+
 jobs:
     phpunit:
+        name: PHP-${{ matrix.php_version }} / ${{ matrix.dependencies }}
         strategy:
+            fail-fast: false
             matrix:
-                # 需要在以下 PHP 版本中测试
-                php_version: [7.2, 7.3, 7.4]
+                php_version: ['7.2', '7.3', '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
+                dependencies: [lowest, highest]
         runs-on: ubuntu-latest
         steps:
-            # 检出代码
-            - uses: actions/checkout@v2
-            # 初始化 PHP 环境
+            - uses: actions/checkout@v4
             - name: Setup PHP environment
               uses: shivammathur/setup-php@v2
               with:
                   php-version: ${{ matrix.php_version }}
                   coverage: xdebug
-            # 安装 composer 依赖
-            - name: Install dependencies
-              run: composer install
-            # 执行 PHPUnit 测试
+                  tools: composer:v2
+            - run: php -v
+            - run: composer validate --strict
+            # PHPUnit 9 requires PHP 7.3. Use the compatible test tool only
+            # in the CI checkout; do not change the consumer requirements.
+            - name: Select compatible PHPUnit
+              env:
+                  PHP_VERSION: ${{ matrix.php_version }}
+              run: |
+                  if [ "$PHP_VERSION" = '7.2' ]; then
+                      composer require --dev --no-update "phpunit/phpunit:^8.5.57"
+                  else
+                      composer require --dev --no-update "phpunit/phpunit:^9.6.39"
+                  fi
+            - name: Resolve dependencies
+              env:
+                  DEPENDENCIES: ${{ matrix.dependencies }}
+              run: |
+                  if [ "$DEPENDENCIES" = 'lowest' ]; then
+                      composer update --prefer-lowest --prefer-stable --prefer-dist --no-interaction
+                  else
+                      composer update --prefer-stable --prefer-dist --no-interaction
+                  fi
+            - run: composer check-platform-reqs
+            - run: composer show guzzlehttp/guzzle
+            - run: composer audit --no-dev
+            - run: composer audit
             - name: PHPUnit check
               run: ./vendor/bin/phpunit --coverage-text
