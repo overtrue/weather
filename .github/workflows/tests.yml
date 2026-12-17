@@ -29,7 +29,7 @@ jobs:
             - run: composer validate --strict
             # PHPUnit 9 requires PHP 7.3. Use the compatible test tool only
             # in the CI checkout; do not change the consumer requirements.
-            - name: Select compatible PHPUnit
+            - name: Select compatible test tools
               env:
                   PHP_VERSION: ${{ matrix.php_version }}
               run: |
@@ -37,6 +37,11 @@ jobs:
                       composer require --dev --no-update "phpunit/phpunit:^8.5.57"
                   else
                       composer require --dev --no-update "phpunit/phpunit:^9.6.39"
+                  fi
+                  # Mockery 1.1 generates invalid mock code on PHP 8.
+                  # Keep PHP 7.2 on a compatible toolchain (Mockery 1.6 requires PHP 7.3).
+                  if [[ "$PHP_VERSION" == 8.* ]]; then
+                      composer require --dev --no-update "mockery/mockery:^1.6.12"
                   fi
             - name: Resolve dependencies
               env:
